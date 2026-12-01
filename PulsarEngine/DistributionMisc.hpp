@@ -1,5 +1,5 @@
-#ifndef _TBCKART_
-#define _TBCKART_
+#ifndef _DISTRIBUTIONMISC_
+#define _DISTRIBUTIONMISC_
 #include <kamek.hpp>
 #include <PulsarSystem.hpp>
 #include <Settings/Settings.hpp>
