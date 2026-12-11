@@ -252,15 +252,9 @@ static ItemId ReplaceItemBoxResult(Item::ItemSlotData* slotData, u16 itemBoxType
 
     if(IsItemRainEnabled()) {
         switch(roulette->nextItemId) {
-            case GREEN_SHELL:
-            case RED_SHELL:
             case TRIPLE_GREEN_SHELL:
             case TRIPLE_RED_SHELL:
-            case BANANA:
             case TRIPLE_BANANA:
-            case BOBOMB:
-            case BLUE_SHELL:
-            case FAKE_ITEM_BOX:
                 roulette->nextItemId = MUSHROOM;
                 break;
             default:
