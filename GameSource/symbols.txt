@@ -2037,7 +2037,9 @@ DisappearDueToExcess__Q24Item3ObjFb = 0x807a6c14
 GetMovement__Q24Kart4LinkFv = 0x8059077c
 GetPosition__Q24Kart4LinkCFv = 0x8059020c
 GetSub__Q24Kart4LinkFv = 0x80590764
-ItemRainOnlineFixHook = 0x8000120A
+GenerateItemDirect__Q24Item7ManagerF9ItemObjIdPQ23EGG9Matrix34fP4Vec3Ui = 0x8079a12c
+OnObjKillFinish__Q24Item9ObjHolderFPQ24Item3Obj = 0x80795f68
+objProperties__Q24Item13ObjProperties = 0x809c2f48
 
 #HackPackMisc
 CataquackEnd= 0x8082B3E4

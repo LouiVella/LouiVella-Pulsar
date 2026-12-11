@@ -27,7 +27,7 @@ public:
     void Init(); //80799794
     void Update(); //80799850
     void CreateItemDirect(ItemObjId item, const Vec3* pos, Vec3* direction, u32 PlayerId); //80799fbc
-    void GenerateItemDirect(); //8079a12c
+    void GenerateItemDirect(ItemObjId item, EGG::Matrix34f* mat, Vec3* direction, u32 playerId); //8079a12c called by CreateItemDirect at 8079a110
     void SpawnCloudForLocal(u8 playerId); //8079a298
     void SpawnCloudForRemote(u8 playerId); //8079a3b8 called online when someone gets a TC, sends a USE TC EVENT
     int CheckKartCollision(const Kart::Player& kartPlayer); //returns number of items hit

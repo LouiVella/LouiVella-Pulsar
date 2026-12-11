@@ -125,7 +125,6 @@ void System::UpdateContext() {
     bool isKOFinal = settings.GetSettingValue(Settings::SETTINGSTYPE_KO, SETTINGKO_FINAL) == KOSETTING_FINAL_ALWAYS;
     bool isOTT = false;
     bool isMiiHeads = settings.GetSettingValue(Settings::SETTINGSTYPE_RACE, SETTINGRACE_RADIO_MII);
-    bool isItemRainActive = false;
 
     const RKNet::Controller* controller = RKNet::Controller::sInstance;
     const GameMode mode = racedataSettings.gamemode;
@@ -169,11 +168,6 @@ void System::UpdateContext() {
         }
     }
     this->netMgr.hostContext = newContext;
-
-    if(mode == MODE_VS_RACE) {
-        const u8 raceMode = settings.GetSettingValue(Settings::SETTINGSTYPE_RACE2, SETTINGRACE2_SCROLL_GAMEMODES);
-        isItemRainActive = raceMode == RACE2SETTING_GAMEMODE_ITEMRAIN;
-    }
 
     u32 context = (isCT << PULSAR_CT) | (isHAW << PULSAR_HAW) | (isMiiHeads << PULSAR_MIIHEADS);
     if(isCT) { //contexts that should only exist when CTs are on
