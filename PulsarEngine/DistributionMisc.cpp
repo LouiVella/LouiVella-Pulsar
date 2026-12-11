@@ -9,7 +9,3 @@
 #include <runtimeWrite.hpp>
 
 u32 FPSPatchHook = 0;
-u32 ItemRainOnlineFixHook = 0;
-
-// ItemRain Mode variables
-u16 U16_ITEMRAIN = 0;

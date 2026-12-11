@@ -1,174 +1,275 @@
 #include <kamek.hpp>
 #include <MarioKartWii/Item/ItemManager.hpp>
+#include <MarioKartWii/Item/ItemSlot.hpp>
+#include <MarioKartWii/Item/Obj/Bomb.hpp>
+#include <MarioKartWii/Item/Obj/ObjProperties.hpp>
+#include <MarioKartWii/Kart/KartBody.hpp>
+#include <MarioKartWii/Kart/KartManager.hpp>
+#include <MarioKartWii/Race/RaceData.hpp>
 #include <MarioKartWii/Race/RaceInfo/RaceInfo.hpp>
 #include <MarioKartWii/RKNet/RKNetController.hpp>
-#include <MarioKartWii/Item/Obj/ItemObj.hpp>
-#include <MarioKartWii/Kart/KartPlayer.hpp>
 #include <PulsarSystem.hpp>
-#include <DistributionMisc.hpp>
+
+/*
+Item Rain, from Retro Rewind (https://github.com/Retro-Rewind-Team/rr-pulsar, PulsarEngine/Gamemodes/ItemRain/ItemRain.cpp, by ZPL,
+as of 2026-12-08). Retro Rewind's code is GPLv3.
+
+It is on when the Race 2 page's Gamemodes setting is Item Rain (Race2Settings.cpp sets PULSAR_ITEMMODERAIN), offline and in friend
+rooms. Each console rains items around its own player only: the items are local, no EVENT is sent for them, so nothing new goes over
+the network. Item boxes give a mushroom instead of shells, bananas, bob-ombs and fake boxes while it rains. Picking up a lightning,
+mega, POW, golden or bullet on the ground is AllItemsCanLand.cpp's.
+
+Left out from Retro Rewind's version: Item Storm (a faster rain) and its Battle Royale mode.
+*/
 
 namespace Pulsar {
 namespace ItemRain {
 
-static s32 sRaceInfoFrameCounter = 0;
-
-static int ITEMS_PER_SPAWN = 1;
-static int SPAWN_HEIGHT = 3500;
-static int SPAWN_RADIUS = 8000;
-static int MAX_ITEM_LIFETIME = 500;
-static int DESPAWN_CHECK_INTERVAL = 2;
-
-static int GetSpawnInterval(u8 playerCount) {
-    return 6;
+//races and battles offline or in a friend room, never time trials, ghost races or Online TT, nor worldwide rooms (where each player's own
+//setting would give them more items than the others)
+static bool IsItemRainEnabled() {
+    const System* system = System::sInstance;
+    if(system == nullptr || Racedata::sInstance == nullptr || RKNet::Controller::sInstance == nullptr) return false;
+    if(!system->IsContext(PULSAR_ITEMMODERAIN) || system->IsContext(PULSAR_MODE_OTT)) return false;
+    switch(RKNet::Controller::sInstance->roomType) {
+        case RKNet::ROOMTYPE_NONE:
+        case RKNet::ROOMTYPE_FROOM_HOST:
+        case RKNet::ROOMTYPE_FROOM_NONHOST:
+            break;
+        default:
+            return false;
+    }
+    switch(Racedata::sInstance->racesScenario.settings.gamemode) {
+        case MODE_GRAND_PRIX:
+        case MODE_VS_RACE:
+        case MODE_BATTLE:
+        case MODE_PRIVATE_VS:
+        case MODE_PRIVATE_BATTLE:
+            return true;
+        default:
+            return false;
+    }
 }
 
-static u32 GetRandom() {
-    static u32 counter = 0;
-    counter++;
-    u32 value = (sRaceInfoFrameCounter * 1103515245 + counter * 12345) ^ (counter << 8);
-    return value * 1664525 + 1013904223;
+struct SpawnedItem {
+    Item::Obj* obj;
+    u32 frame;
+    u16 eventBitfield; //an obj is reused once it's gone: a different eventBitfield means it's another item now
+};
+
+static SpawnedItem spawnedItems[256];
+static u32 nextSpawnedItem;
+static u32 lastRaceFrame;
+static bool spawningRain; //CreateItemDirect is making a rain item (ActivateBobombs)
+
+static const u32 spawnedItemCount = sizeof(spawnedItems) / sizeof(spawnedItems[0]);
+static const u32 itemLifetime = 300; //frames before a rain item nobody took disappears
+static const u32 framesPerItem = 4; //one item every 4 frames, 15 a second
+
+struct ItemOdds {
+    u8 weight;
+    ItemObjId item;
+};
+
+static const ItemOdds itemOdds[] ={
+    {20, OBJ_MUSHROOM},
+    {14, OBJ_BANANA},
+    {12, OBJ_MEGA_MUSHROOM},
+    {10, OBJ_GREEN_SHELL},
+    {9, OBJ_STAR},
+    {8, OBJ_FAKE_ITEM_BOX},
+    {7, OBJ_GOLDEN_MUSHROOM},
+    {7, OBJ_RED_SHELL},
+    {3, OBJ_BULLET_BILL},
+    {3, OBJ_BOBOMB},
+    {3, OBJ_POW_BLOCK},
+    {3, OBJ_BLUE_SHELL},
+    {1, OBJ_LIGHTNING}, //a mushroom for the first 30 seconds
+};
+static const u32 itemOddsCount = sizeof(itemOdds) / sizeof(itemOdds[0]);
+
+static void ClearSpawnedItems() {
+    memset(spawnedItems, 0, sizeof(spawnedItems));
+    nextSpawnedItem = 0;
 }
 
-static float GetRandomRange(float min, float max) {
-    return min + ((GetRandom() & 0xFFFF) / 65535.0f) * (max - min);
+static ItemObjId GetOddsItem(u32 idx, bool beforeThirtySeconds) {
+    const ItemObjId item = itemOdds[idx].item;
+    return item == OBJ_LIGHTNING && beforeThirtySeconds ? OBJ_MUSHROOM : item;
 }
 
-static ItemObjId GetRandomItem() {
-    struct ItemWeight {
-        ItemObjId id;
-        u32 weight;
-    };
-        
-    static const ItemWeight weightedItems[] = {
-        {OBJ_MUSHROOM, 11},
-        {OBJ_GREEN_SHELL, 10},
-        {OBJ_BANANA, 12},
-        {OBJ_RED_SHELL, 8},
-        {OBJ_FAKE_ITEM_BOX, 8},
-        {OBJ_BOBOMB, 5},
-        {OBJ_STAR, 10},
-        {OBJ_BLUE_SHELL, 3},
-        {OBJ_GOLDEN_MUSHROOM, 7},
-        {OBJ_MEGA_MUSHROOM, 12},
-        {OBJ_BULLET_BILL, 5}
-    };
-    const u32 totalWeight = 91;
-    u32 roll = GetRandom() % totalWeight;
-    u32 cumulative = 0;
-    for (u32 i = 0; i < sizeof(weightedItems) / sizeof(weightedItems[0]); i++) {
-        cumulative += weightedItems[i].weight;
-        if (roll < cumulative) {
-            return weightedItems[i].id;
+static bool HasRoomFor(const Item::ObjHolder& holder) {
+    return holder.GetTotalItemCount() < static_cast<int>(holder.capacity2) && holder.bodyCount < holder.capacity;
+}
+
+static u32 GetAvailableWeight(const Item::Manager& manager, bool beforeThirtySeconds) {
+    u32 weight = 0;
+    for(u32 i = 0; i < itemOddsCount; ++i) {
+        if(HasRoomFor(manager.itemObjHolders[GetOddsItem(i, beforeThirtySeconds)])) weight += itemOdds[i].weight;
+    }
+    return weight;
+}
+
+static void SpawnItemRain() {
+    Item::Manager* manager = Item::Manager::sInstance;
+    const Raceinfo* race = Raceinfo::sInstance;
+    if(manager == nullptr || race == nullptr || race->timerMgr == nullptr) return;
+    if(race->stage < RACESTAGE_RACE || !race->timerMgr->hasRaceStarted) {
+        ClearSpawnedItems();
+        lastRaceFrame = 0;
+        return;
+    }
+    const u32 frame = race->timerMgr->raceFrameCounter;
+    if(frame < lastRaceFrame) ClearSpawnedItems(); //a new race
+    lastRaceFrame = frame;
+    if(!IsItemRainEnabled()) return;
+
+    //rain items nobody took go away after itemLifetime frames, unless they're held (bitfield78 0xc0)
+    for(u32 type = 0; type < 15; ++type) {
+        Item::ObjHolder& holder = manager->itemObjHolders[type];
+        for(u32 i = 0; i < holder.spawnedCount;) {
+            Item::Obj* obj = holder.itemObj[i];
+            bool removed = false;
+            for(u32 j = 0; j < spawnedItemCount; ++j) {
+                SpawnedItem& spawned = spawnedItems[j];
+                if(spawned.obj == obj && spawned.eventBitfield == obj->eventBitfield && frame - spawned.frame >= itemLifetime
+                    && (obj->bitfield78 & 0xc0) == 0) {
+                    obj->DisappearDueToExcess(false);
+                    holder.OnObjKillFinish(obj); //takes it out of the holder's list, so the same i is the next obj
+                    spawned.obj = nullptr;
+                    removed = true;
+                    break;
+                }
+            }
+            if(!removed) ++i;
         }
     }
-    return OBJ_MUSHROOM;
-}
+    if(frame % framesPerItem != 0) return;
 
-void DespawnItems(bool checkDistance = false) {
-    if (!Item::Manager::sInstance) return;
-    u8 playerCount = 0;
-    Vec3 playerPositions[12];
-    if (checkDistance) {
-        playerCount = Pulsar::System::sInstance ? Pulsar::System::sInstance->nonTTGhostPlayersCount : 0;
-        for (int i = 0; i < playerCount && i < 12; i++) {
-            playerPositions[i] = Item::Manager::sInstance->players[i].GetPosition();
-        }
-    }
-    for (int i = 0; i < 0xF; i++) {
-        Item::ObjHolder& holder = Item::Manager::sInstance->itemObjHolders[i];
-        if (holder.itemObjId == OBJ_NONE || holder.bodyCount == 0 || holder.itemObjId == OBJ_THUNDER_CLOUD) continue;
-        for (u32 j = 0; j < holder.capacity; j++) {
-            Item::Obj* obj = holder.itemObj[j];
-            if (!obj || (obj->bitfield74 & 0x1)) continue;
-            bool shouldDespawn = obj->duration > MAX_ITEM_LIFETIME;
-            if (checkDistance && obj->duration >= 300) {
-                bool farFromAll = true;
-                for (int k = 0; k < playerCount && k < 12 && farFromAll; k++) {
-                    Vec3 diff;
-                    diff.x = obj->position.x - playerPositions[k].x;
-                    diff.y = obj->position.y - playerPositions[k].y;
-                    diff.z = obj->position.z - playerPositions[k].z;
-                    if (diff.x * diff.x + diff.y * diff.y + diff.z * diff.z < 225000000.0f) {
-                        farFromAll = false;
+    //around this console's own (first) player only
+    const RacedataScenario& scenario = Racedata::sInstance->racesScenario;
+    const u8 playerId = scenario.settings.hudPlayerIds[0];
+    if(playerId >= scenario.playerCount || scenario.players[playerId].playerType != PLAYER_REAL_LOCAL) return;
+    Kart::Player* kart = Kart::Manager::sInstance->GetKartPlayer(playerId);
+    const Mtx34& matrix = kart->pointers.kartBody->kartPhysicsHolder->transforMtx;
+    Vec3 facing(matrix.n02, 0.0f, matrix.n22);
+    if(facing.x * facing.x + facing.z * facing.z < 0.000001f) return;
+    facing.Normalize();
+    const float x = facing.x;
+    const float z = facing.z;
+
+    //the race timer's own random (each console's; the game only uses it for the timer's random milliseconds)
+    Random& random = race->timerMgr->random;
+    const Timer& raceTime = race->timerMgr->timers[0];
+    const bool beforeThirtySeconds = frame < 1800 || (raceTime.minutes == 0 && raceTime.seconds < 30);
+    u32 availableWeight = GetAvailableWeight(*manager, beforeThirtySeconds);
+    //every item type is full: the oldest rain item goes to make room
+    while(availableWeight == 0) {
+        Item::Obj* oldest = nullptr;
+        SpawnedItem* oldestSpawn = nullptr;
+        for(u32 type = 0; type < 15; ++type) {
+            if(type == OBJ_LIGHTNING && beforeThirtySeconds) continue;
+            Item::ObjHolder& holder = manager->itemObjHolders[type];
+            for(u32 i = 0; i < holder.spawnedCount; ++i) {
+                Item::Obj* obj = holder.itemObj[i];
+                if((obj->bitfield78 & 0xc0) != 0) continue;
+                for(u32 j = 0; j < spawnedItemCount; ++j) {
+                    SpawnedItem& spawned = spawnedItems[j];
+                    if(spawned.obj == obj && spawned.eventBitfield == obj->eventBitfield
+                        && (oldestSpawn == nullptr || spawned.frame < oldestSpawn->frame)) {
+                        oldest = obj;
+                        oldestSpawn = &spawned;
                     }
                 }
-                shouldDespawn |= farFromAll;
-            }
-            if (shouldDespawn) {
-                obj->DisappearDueToExcess(true);
             }
         }
+        if(oldest == nullptr) return;
+        Item::ObjHolder& holder = manager->itemObjHolders[oldest->itemObjId];
+        oldest->DisappearDueToExcess(false);
+        holder.OnObjKillFinish(oldest);
+        oldestSpawn->obj = nullptr;
+        availableWeight = GetAvailableWeight(*manager, beforeThirtySeconds);
+    }
+
+    u32 roll = random.NextLimited(availableWeight);
+    ItemObjId item = OBJ_MUSHROOM;
+    for(u32 i = 0; i < itemOddsCount; ++i) {
+        const ItemObjId candidate = GetOddsItem(i, beforeThirtySeconds);
+        if(!HasRoomFor(manager->itemObjHolders[candidate])) continue;
+        if(roll < itemOdds[i].weight) {
+            item = candidate;
+            break;
+        }
+        roll -= itemOdds[i].weight;
+    }
+    Item::ObjHolder& holder = manager->itemObjHolders[item];
+
+    //3000 to 11500 ahead, up to 8000 to either side, 2500 up
+    const Vec3& playerPos = kart->GetPosition();
+    const float forward = 3000.0f + random.NextFloatLimited(8500.0f);
+    const float sideways = random.NextFloatLimited(16000.0f) - 8000.0f;
+    Vec3 pos(playerPos.x + x * forward + z * sideways, playerPos.y + 2500.0f, playerPos.z + z * forward - x * sideways);
+    Vec3 direction(0.0f, 0.0f, 0.0f);
+    const u32 previousCount = holder.spawnedCount;
+    spawningRain = true;
+    manager->CreateItemDirect(item, &pos, &direction, playerId);
+    spawningRain = false;
+    if(holder.spawnedCount <= previousCount) return; //nothing was made
+    Item::Obj* obj = holder.itemObj[previousCount];
+    //Direct spawns are local: do not send an EVENT for an object other consoles do not have
+    obj->bitfield7c &= ~0x20;
+    spawnedItems[nextSpawnedItem].obj = obj;
+    spawnedItems[nextSpawnedItem].frame = frame;
+    spawnedItems[nextSpawnedItem].eventBitfield = obj->eventBitfield;
+    nextSpawnedItem = (nextSpawnedItem + 1) % spawnedItemCount;
+}
+static RaceFrameHook spawnItemRainHook(SpawnItemRain);
+
+//CreateItemDirect's call to GenerateItemDirect: a rain item belongs to a random player (so it can hit anyone, its own player included),
+//chosen past CreateItemDirect's check that the player is local, and before the bubble and fake box setup; a rain bob-omb is lit at once
+static void ActivateBobombs(Item::Manager* manager, ItemObjId item, EGG::Matrix34f* matrix, Vec3* direction, u32 playerId) {
+    Item::ObjHolder& holder = manager->itemObjHolders[item];
+    const u32 previousCount = holder.spawnedCount;
+    if(spawningRain) playerId = Raceinfo::sInstance->timerMgr->random.NextLimited(Racedata::sInstance->racesScenario.playerCount);
+    manager->GenerateItemDirect(item, matrix, direction, playerId);
+    if(spawningRain && item == OBJ_BOBOMB && holder.spawnedCount > previousCount) {
+        Item::ObjBomb* bomb = static_cast<Item::ObjBomb*>(holder.itemObj[previousCount]);
+        bomb->ObjExplosion::state = Item::ObjBomb::STATE_MOVING;
+        bomb->ObjExplosion::nextState = Item::ObjBomb::STATE_MOVING;
+        bomb->ObjExplosion::timer = 0;
+        bomb->timer = 240;
+        bomb->bitfield78 |= 0x2000000;
+        bomb->updatePtmf = Item::ObjProperties::objProperties[OBJ_BOBOMB].updateObjThunkPtmf;
     }
 }
+kmCall(0x8079a110, ActivateBobombs);
 
-void SpawnItemRain() {
-    const RacedataScenario& scenario = Racedata::sInstance->racesScenario;
-    const GameMode mode = scenario.settings.gamemode;
-    if (U16_ITEMRAIN != 0x0001) return;  // ItemRain flag
-    if (!Racedata::sInstance || !Raceinfo::sInstance || !Item::Manager::sInstance) return;
-    if (!Raceinfo::sInstance->IsAtLeastStage(RACESTAGE_RACE)) return;
+//PlayerRoulette's start, between deciding the player's item (nextItemId) and sending it: while it rains, item boxes give a mushroom
+//instead of the items that rain the most (and fill the item holders)
+static ItemId ReplaceItemBoxResult(Item::ItemSlotData* slotData, u16 itemBoxType, u8 position, ItemId previousItem, bool isSpecialBox) {
+    register Item::PlayerRoulette* roulette;
+    asm(mr roulette, r23;);
 
-    sRaceInfoFrameCounter++;
-
-    if ((sRaceInfoFrameCounter % DESPAWN_CHECK_INTERVAL) == 0) {
-        DespawnItems();
-    }
-    if ((sRaceInfoFrameCounter % (DESPAWN_CHECK_INTERVAL * 2)) == 0) {
-        DespawnItems(true);
-    }
-    u8 playerCount = Pulsar::System::sInstance->nonTTGhostPlayersCount;
-    if (playerCount == 0) return;
-    if ((sRaceInfoFrameCounter % GetSpawnInterval(playerCount)) != 0) return;
-
-    Vec3 dummyDirection;
-    dummyDirection.x = 0.0f;
-    dummyDirection.y = 0.0f;
-    dummyDirection.z = 0.0f;
-
-    Vec3 positions[12];
-    for (int i = 0; i < playerCount && i < 12; i++) positions[i] = Item::Manager::sInstance->players[i].GetPosition();
-
-    for (int i = 0; i < ITEMS_PER_SPAWN; i++) {
-        for (int playerIdx = 0; playerIdx < playerCount; playerIdx++) {
-
-            Item::Player& player = Item::Manager::sInstance->players[playerIdx];
-            Vec3 playerPos = positions[playerIdx];
-            Vec3 forwardDir;
-            if (player.kartPlayer) {
-                forwardDir = player.kartPlayer->GetMovement().dir;
-            } else {
-                forwardDir.x = 0.0f;
-                forwardDir.y = 0.0f;
-                forwardDir.z = 1.0f;
-            }
-            Vec3 rightDir;
-            rightDir.x = forwardDir.z;
-            rightDir.y = 0.0f;
-            rightDir.z = -forwardDir.x;
-
-            float forward = GetRandomRange(1000.0f, 12000.0f);
-            float side = GetRandomRange(-SPAWN_RADIUS, SPAWN_RADIUS);
-
-            Vec3 spawnPos;
-            spawnPos.x = playerPos.x + forwardDir.x * forward + rightDir.x * side;
-            spawnPos.y = playerPos.y + SPAWN_HEIGHT;
-            spawnPos.z = playerPos.z + forwardDir.z * forward + rightDir.z * side;
-
-            ItemObjId selectedItem = GetRandomItem();
-            for (int attempt = 0; attempt < 3; attempt++) {
-                if (attempt > 0) {
-                    float newForward = GetRandomRange(1000.0f, 12000.0f);
-                    float newSide = GetRandomRange(-SPAWN_RADIUS, SPAWN_RADIUS);
-                    spawnPos.x = playerPos.x + forwardDir.x * newForward + rightDir.x * newSide;
-                    spawnPos.z = playerPos.z + forwardDir.z * newForward + rightDir.z * newSide;
-                }
-
-                Item::Manager::sInstance->CreateItemDirect(selectedItem, &spawnPos, &dummyDirection, playerIdx);
-            }
+    if(IsItemRainEnabled()) {
+        switch(roulette->nextItemId) {
+            case GREEN_SHELL:
+            case RED_SHELL:
+            case TRIPLE_GREEN_SHELL:
+            case TRIPLE_RED_SHELL:
+            case BANANA:
+            case TRIPLE_BANANA:
+            case BOBOMB:
+            case BLUE_SHELL:
+            case FAKE_ITEM_BOX:
+                roulette->nextItemId = MUSHROOM;
+                break;
+            default:
+                break;
         }
     }
+    return slotData->DecideRouletteItem(itemBoxType, position, previousItem, isSpecialBox);
 }
-RaceFrameHook ItemRainHook(SpawnItemRain);
+kmCall(0x807ba1e4, ReplaceItemBoxResult);
 
-} // namespace ItemRain
-} // namespace Pulsar
+}//namespace ItemRain
+}//namespace Pulsar

@@ -199,7 +199,7 @@ enum RaceSettingSOMDigits {
 };
 
 enum Race2Settings {
-    SETTINGRACE2_SCROLL_GAMEMODES = 0 + 8
+    SETTINGRACE2_SCROLL_GAMEMODES = 0 + 6 //scroller 0: the settings panel keeps scrollers at their index + 6 (maxRadioCount)
 };
 
 //HOST SETTINGS
