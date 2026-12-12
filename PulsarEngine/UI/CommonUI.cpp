@@ -11,6 +11,7 @@
 #include <Network/PulSELECT.hpp>
 #include <Network/PacketExpansion.hpp>
 #include <AutoTrackSelect/ChooseNextTrack.hpp>
+#include <SlotExpansion/CupsConfig.hpp>
 
 namespace Pulsar {
 //For hooks which are shared by different things
@@ -41,7 +42,8 @@ void LoadCorrectPageAfterMultiDrift(Pages::MultiDriftSelect* page, u32 animDirec
         handler.toSendPacket.allowChangeComboStatus = Network::SELECT_COMBO_SELECTED;
     }
     else if(sectionMgr->curSection->Get<Pages::VR>() != nullptr) {
-        page->nextPageId = IsBattle() ? PAGE_BATTLE_CUP_SELECT : PAGE_CUP_SELECT;
+        //with battle cups, friend room battles use the cup select (BattleExpansion.cpp)
+        page->nextPageId = IsBattle() && !CupsConfig::sInstance->IsBattleView() ? PAGE_BATTLE_CUP_SELECT : PAGE_CUP_SELECT;
     }
 }
 kmCall(0x8084b68c, LoadCorrectPageAfterMultiDrift);

@@ -27,10 +27,25 @@ public:
         else return static_cast<PulsarId>(alphabeticalArray[(pulsarCupId - 0x40) * 4 + rowIdx] + 0x100);
     }
 
-    //Cup Functions
-    int GetTotalCupCount() const { return ctsCupCount + HasRegs() * 8; } //good
-    int GetCtsTrackCount() const { return ctsCupCount * 4; } //used by random, good, but also by settings and path
+    //Cup Functions, for the cups the cup select shows (see IsBattleView)
+    int GetTotalCupCount() const { return GetViewCtsCupCount() + (HasRegs() && !IsBattleView()) * 8; } //good
+    int GetCtsTrackCount() const { return GetViewCtsCupCount() * 4; } //used by random, good, but also by settings and path
     int GetEffectiveTrackCount() const { return (definedCTsCupCount + HasRegs() * 8) * 4; } //settings and froom msgs
+    int GetEffectiveRaceTrackCount() const { //without the battle cups
+        return HasBattleCups() ? (raceCupCount + HasRegs() * 8) * 4 : GetEffectiveTrackCount();
+    }
+    u32 GetDefinedCtsTrackCount() const { return (raceCupCount + battleCupCount) * 4; } //the config's tracks, without the odd cups' filler cup
+
+    //Battle cups (BattleExpansion.cpp): the last cups of the config, when all 4 of their tracks use a battle arena's slot.
+    //In an offline or friend room battle, the cup select shows only them, instead of the game's arenas; everywhere else,
+    //it shows the other cups. A config without them works as before
+    bool HasBattleCups() const { return battleCupCount != 0; }
+    bool IsBattleView() const;
+    bool IsBattleTrack(PulsarId id) const;
+    u32 GetBattleTrackCount() const { return battleCupCount * 4; }
+    PulsarId GetFirstBattleTrack() const { return static_cast<PulsarId>(PULSARID_FIRSTCT + raceCupCount * 4); }
+    PulsarCupId GetCupInView(PulsarCupId id) const;
+    static bool IsBattleSlot(u8 slot) { return slot >= 0x20 && slot <= 0x29; }
     void ToggleCTs(bool enabled);
     static void SetLayout();
     void GetExpertPath(char* dest, PulsarId id, TTMode mode) const;
@@ -64,6 +79,7 @@ public:
     void SaveSelectedCourse(const PushButton& courseButton);
     PulsarCupId GetNextCupId(PulsarCupId cupId, s32 direction) const;
     PulsarId RandomizeTrack() const;
+    PulsarId RandomizeRaceTrack() const; //whatever the mode
 
     //Reg Check
     static inline bool IsReg(PulsarId pulsarId) { return pulsarId < 0x100 || pulsarId == 0xFFFFU; }
@@ -121,6 +137,11 @@ private:
 
     u16* alphabeticalArray; //0x30
     u16* invertedAlphabeticalArray;
+
+    u32 GetViewCtsCupCount() const;
+    u32 GetRaceViewCtsCupCount() const;
+    u32 raceCupCount; //the config's cups before the battle cups
+    u32 battleCupCount;
 }; //0x28
 
 }//namespace Pulsar

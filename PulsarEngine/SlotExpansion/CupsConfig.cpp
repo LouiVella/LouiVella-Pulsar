@@ -51,6 +51,49 @@ winningCourse(PULSARID_NONE), selectedCourse(PULSARID_FIRSTREG), lastSelectedCup
         variantsOffs[i] = cumulativeVarCount * sizeof(Variant);
         cumulativeVarCount += mainTracks[i].variantCount;
     }
+
+    //Battle cups: counted from the last cup the config defines (the odd cups' filler cup comes after it)
+    const u32 definedCount = rawCups.ctsCupCount;
+    u32 battleCups = 0;
+    while (battleCups < definedCount) {
+        const Track* cupTracks = &mainTracks[(definedCount - 1 - battleCups) * 4];
+        bool isBattleCup = true;
+        for (int i = 0; i < 4; ++i) if (!IsBattleSlot(cupTracks[i].slot)) isBattleCup = false;
+        if (!isBattleCup) break;
+        ++battleCups;
+    }
+    if (battleCups == definedCount && !hasRegs) battleCups = 0; //races need something to show
+    battleCupCount = battleCups;
+    raceCupCount = definedCount - battleCups;
+}
+
+//In an offline or friend room battle, with battle cups. Public battles keep the game's arenas
+bool CupsConfig::IsBattleView() const {
+    if (this->battleCupCount == 0) return false;
+    const GameMode mode = Racedata::sInstance->menusScenario.settings.gamemode;
+    return mode == MODE_BATTLE || mode == MODE_PRIVATE_BATTLE;
+}
+
+bool CupsConfig::IsBattleTrack(PulsarId id) const {
+    if (IsReg(id) || this->battleCupCount == 0) return false;
+    const u32 idx = id - PULSARID_FIRSTCT;
+    return idx >= this->raceCupCount * 4 && idx < (this->raceCupCount + this->battleCupCount) * 4;
+}
+
+u32 CupsConfig::GetViewCtsCupCount() const {
+    if (this->IsBattleView()) return this->battleCupCount;
+    return this->GetRaceViewCtsCupCount();
+}
+
+u32 CupsConfig::GetRaceViewCtsCupCount() const {
+    if (this->battleCupCount == 0 || this->ctsCupCount == 0) return this->ctsCupCount;
+    return this->raceCupCount;
+}
+
+//The last selected cup can be from the other view: then the cup select starts at the first cup it shows
+PulsarCupId CupsConfig::GetCupInView(PulsarCupId id) const {
+    if (this->battleCupCount == 0) return id;
+    return this->GetNextCupId(id, 0);
 }
 
 //Converts trackID to track slot using table
@@ -160,13 +203,22 @@ void CupsConfig::GetExpertPath(char* dest, PulsarId id, TTMode mode) const {
 }
 
 PulsarId CupsConfig::RandomizeTrack() const {
+    if (this->IsBattleView()) {
+        Random random;
+        return static_cast<PulsarId>(this->GetFirstBattleTrack() + random.NextLimited(this->GetBattleTrackCount()));
+    }
+    return this->RandomizeRaceTrack();
+}
+
+PulsarId CupsConfig::RandomizeRaceTrack() const {
     Random random;
     u32 pulsarId;
+    const u32 ctsTrackCount = this->GetRaceViewCtsCupCount() * 4;
     if (this->HasRegs()) {
-        pulsarId = random.NextLimited(this->GetCtsTrackCount() + 32);
+        pulsarId = random.NextLimited(ctsTrackCount + 32);
         if (pulsarId > 31) pulsarId += (0x100 - 32);
     }
-    else pulsarId = random.NextLimited(this->GetCtsTrackCount()) + 0x100;
+    else pulsarId = random.NextLimited(ctsTrackCount) + 0x100;
     return static_cast<PulsarId>(pulsarId);
 }
 
@@ -184,12 +236,34 @@ PulsarCupId CupsDef::GetNextCupId(PulsarCupId pulsarId, s32 direction) const {
 */
 
 PulsarCupId CupsConfig::GetNextCupId(PulsarCupId pulsarId, s32 direction) const {
-    const u32 idx = ConvertCup_PulsarIdToIdx(pulsarId);
-    const u32 count = this->GetTotalCupCount();
-    const u32 min = count < 8 ? 8 : 0;
-    const u32 nextIdx = ((idx + direction + count) % count) + min;
-    if (!this->hasRegs && nextIdx < 8) return static_cast<PulsarCupId>(nextIdx + count + 0x38);
-    return ConvertCup_IdxToPulsarId(nextIdx);
+    const bool isBattleView = this->IsBattleView();
+    if (!isBattleView && (this->battleCupCount == 0 || this->ctsCupCount == 0)) {
+        const u32 idx = ConvertCup_PulsarIdToIdx(pulsarId);
+        const u32 count = this->GetTotalCupCount();
+        const u32 min = count < 8 ? 8 : 0;
+        const u32 nextIdx = ((idx + direction + count) % count) + min;
+        if (!this->hasRegs && nextIdx < 8) return static_cast<PulsarCupId>(nextIdx + count + 0x38);
+        return ConvertCup_IdxToPulsarId(nextIdx);
+    }
+
+    //With battle cups, the cup select goes around one list: the regs (not in battles), then the cups of its view.
+    //A cup that isn't in it counts as the first
+    const s32 regCount = (this->hasRegs && !isBattleView) ? 8 : 0;
+    const u32 firstCup = isBattleView ? this->raceCupCount : 0;
+    const u32 cupCount = isBattleView ? this->battleCupCount : this->raceCupCount;
+    const s32 total = regCount + cupCount;
+    s32 pos = 0;
+    if (IsRegCup(pulsarId)) {
+        if (regCount != 0) pos = pulsarId;
+    }
+    else {
+        const u32 cupIdx = pulsarId - PULSARCUPID_FIRSTCT;
+        if (cupIdx >= firstCup && cupIdx < firstCup + cupCount) pos = regCount + cupIdx - firstCup;
+    }
+    s32 next = (pos + direction) % total;
+    if (next < 0) next += total;
+    if (next < regCount) return static_cast<PulsarCupId>(next);
+    return static_cast<PulsarCupId>(PULSARCUPID_FIRSTCT + firstCup + next - regCount);
 }
 
 void CupsConfig::SaveSelectedCourse(const PushButton& courseButton) {

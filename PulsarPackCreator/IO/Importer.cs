@@ -45,11 +45,17 @@ namespace Pulsar_Pack_Creator.IO
                 + Marshal.OffsetOf(typeof(PulsarGame.CupsHolderV3), "totalVariantCount")
                 + Marshal.SizeOf(typeof(int));
             nint trackSize = Marshal.SizeOf(typeof(PulsarGame.TrackV3));
-            nint variantsOffset = tracksOffset + trackSize * ctsCupCount * 4;
+
+            //An odd cup count is followed by a filler cup's 4 tracks (a copy of the first cup), before the variants
+            int totalTracks = ctsCupCount * 4;
+            if (ctsCupCount % 2 != 0) totalTracks += 4;
+
+            nint variantsOffset = tracksOffset + trackSize * totalTracks;
             nint variantSize = Marshal.SizeOf(typeof(PulsarGame.Variant));
 
             PulsarGame.TrackV3[] curCup = new PulsarGame.TrackV3[4];
-            PulsarGame.Variant[] variants = new PulsarGame.Variant[8]; //max 8 variants
+            //The cup's variants, in track order: each track takes its own from them
+            List<PulsarGame.Variant> variantsList = new List<PulsarGame.Variant>();
             for (int i = 0; i < ctsCupCount; i++)
             {
                 for (int j = 0; j < 4; j++)
@@ -57,12 +63,13 @@ namespace Pulsar_Pack_Creator.IO
                     curCup[j] = CreateSubCat<PulsarGame.TrackV3>(raw, (int)tracksOffset);
                     for (int k = 0; k < curCup[j].variantCount; k++)
                     {
-                        variants[k] = CreateSubCat<PulsarGame.Variant>(raw, (int)variantsOffset);
+                        variantsList.Add(CreateSubCat<PulsarGame.Variant>(raw, (int)variantsOffset));
                         variantsOffset += variantSize;
                     }
                     tracksOffset += trackSize;
                 }
-                ReadCup(curCup, variants);
+                ReadCup(curCup, variantsList.ToArray());
+                variantsList.Clear();
 
             }
 

@@ -42,6 +42,14 @@ void ExpCupSelect::OnActivate() {
     for (int i = 0; i < 8; ++i) buttons[i]->manipulator.inaccessible = false;
     this->arrows.leftArrow.manipulator.inaccessible = false;
     this->arrows.rightArrow.manipulator.inaccessible = false;
+    const CupsConfig* cupsConfig = CupsConfig::sInstance;
+    if (cupsConfig->HasBattleCups()) { //the cup count depends on the mode (battle cups or the others), which can change while this page exists
+        const bool isHidden = cupsConfig->GetTotalCupCount() <= 8;
+        this->arrows.leftArrow.manipulator.inaccessible = isHidden;
+        this->arrows.leftArrow.isHidden = isHidden;
+        this->arrows.rightArrow.manipulator.inaccessible = isHidden;
+        this->arrows.rightArrow.isHidden = isHidden;
+    }
     Pages::CupSelect::OnActivate();
 }
 
