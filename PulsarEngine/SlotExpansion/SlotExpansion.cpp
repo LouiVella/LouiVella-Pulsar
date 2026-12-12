@@ -61,7 +61,10 @@ kmCall(0x807e5da8, UpdateLastSelCup);
 static void FormatTrackPath(char* path, u32 length, const char* format, const char* fileName) {
     const CupsConfig* cupsConfig = CupsConfig::sInstance;
     PulsarId pulsarId = cupsConfig->GetWinning(); //fileName already set through racedata's courseId, which has been set to slot before
-    if (IsBattle() || CupsConfig::IsReg(pulsarId)) snprintf(path, 0x80, format, fileName);
+    bool hasOwnFile = !CupsConfig::IsReg(pulsarId);
+    //in a battle, only a battle cup's track has its own file (BattleExpansion.cpp), the game's arenas load as usual
+    if (IsBattle()) hasOwnFile = hasOwnFile && cupsConfig->IsBattleView() && cupsConfig->IsBattleTrack(pulsarId);
+    if (!hasOwnFile) snprintf(path, 0x80, format, fileName);
     else {
 
         const u8 variantIdx = cupsConfig->GetCurVariantIdx();
@@ -69,8 +72,10 @@ static void FormatTrackPath(char* path, u32 length, const char* format, const ch
         if (variantIdx == 0) format = "Race/Course/%d";
         else format = "Race/Course/%d_%d";
 
-        if (cupsConfig->HasOddCups() && pulsarId >= (cupsConfig->GetCtsTrackCount() - 4)) pulsarId = static_cast<PulsarId>(pulsarId % 4);
-        snprintf(path, 0x80, format, CupsConfig::ConvertTrack_PulsarIdToRealId(pulsarId), variantIdx);
+        u32 trackIdx = CupsConfig::ConvertTrack_PulsarIdToRealId(pulsarId);
+        //the filler cup of an odd cup count is a copy of the first cup
+        if (cupsConfig->HasOddCups() && trackIdx >= cupsConfig->GetDefinedCtsTrackCount()) trackIdx %= 4;
+        snprintf(path, 0x80, format, trackIdx, variantIdx);
     }
 }
 kmCall(0x80540820, FormatTrackPath);

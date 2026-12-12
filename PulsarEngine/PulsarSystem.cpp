@@ -144,18 +144,25 @@ void System::UpdateContext() {
                 isOTT = netMgr.ownStatusData == true;
                 break;
             case(RKNet::ROOMTYPE_FROOM_HOST):
-            case(RKNet::ROOMTYPE_FROOM_NONHOST):
-                isCT = mode != MODE_BATTLE && mode != MODE_PUBLIC_BATTLE && mode != MODE_PRIVATE_BATTLE;
+            case(RKNet::ROOMTYPE_FROOM_NONHOST): {
+                const bool isBattle = mode == MODE_BATTLE || mode == MODE_PUBLIC_BATTLE || mode == MODE_PRIVATE_BATTLE;
+                const bool isBattleCT = isBattle && CupsConfig::sInstance->HasBattleCups(); //battles on the battle cups (BattleExpansion.cpp)
+                isCT = !isBattle || isBattleCT;
                 newContext = netMgr.hostContext;
                 isHAW = newContext & (1 << PULSAR_HAW);
                 isKO = newContext & (1 << PULSAR_MODE_KO);
                 isOTT = newContext & (1 << PULSAR_MODE_OTT);
+                if(isBattleCT) { //race modes
+                    isKO = false;
+                    isOTT = false;
+                }
                 isMiiHeads = newContext & (1 << PULSAR_MIIHEADS);
                 if(isOTT) {
                     isUMTs &= newContext & (1 << PULSAR_UMTS);
                     isFeather &= newContext & (1 << PULSAR_FEATHER);
                 }
                 break;
+            }
             default: isCT = false;
         }
     }

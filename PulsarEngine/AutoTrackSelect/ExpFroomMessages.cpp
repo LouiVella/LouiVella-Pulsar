@@ -21,7 +21,7 @@ void ExpFroomMessages::OnCourseButtonClick(PushButton& button, u32 hudSlotId) {
     PulsarId pulsarId = static_cast<PulsarId>(id);
     if (clickedIdx < 2) {
         if (id == this->msgCount - 1) {
-            pulsarId = cupsConfig->RandomizeTrack();
+            pulsarId = cupsConfig->RandomizeRaceTrack(); //the mode is still the last event's
         }
         else {
             PulsarCupId cupId =  static_cast<PulsarCupId>(cupsConfig->ConvertTrack_IdxToPulsarId(id) / 4);
@@ -50,7 +50,7 @@ static void OnStartButtonFroomMsgActivate() {
         if (msg->isOnModeSelection) {
             msg->isOnModeSelection = false;
             if (msg->clickedButtonIdx >= 2) msg->msgCount = 10;
-            else msg->msgCount = CupsConfig::sInstance->GetEffectiveTrackCount() + 1;
+            else msg->msgCount = CupsConfig::sInstance->GetEffectiveRaceTrackCount() + 1; //races: no battle cups
             msg->onModeButtonClickHandler.ptmf = &ExpFroomMessages::OnCourseButtonClick;
 
         }
