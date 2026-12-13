@@ -125,6 +125,7 @@ void System::UpdateContext() {
     bool isKOFinal = settings.GetSettingValue(Settings::SETTINGSTYPE_KO, SETTINGKO_FINAL) == KOSETTING_FINAL_ALWAYS;
     bool isOTT = false;
     bool isMiiHeads = settings.GetSettingValue(Settings::SETTINGSTYPE_RACE, SETTINGRACE_RADIO_MII);
+    bool isItemRainActive = false;
 
     const RKNet::Controller* controller = RKNet::Controller::sInstance;
     const GameMode mode = racedataSettings.gamemode;
@@ -144,25 +145,18 @@ void System::UpdateContext() {
                 isOTT = netMgr.ownStatusData == true;
                 break;
             case(RKNet::ROOMTYPE_FROOM_HOST):
-            case(RKNet::ROOMTYPE_FROOM_NONHOST): {
-                const bool isBattle = mode == MODE_BATTLE || mode == MODE_PUBLIC_BATTLE || mode == MODE_PRIVATE_BATTLE;
-                const bool isBattleCT = isBattle && CupsConfig::sInstance->HasBattleCups(); //battles on the battle cups (BattleExpansion.cpp)
-                isCT = !isBattle || isBattleCT;
+            case(RKNet::ROOMTYPE_FROOM_NONHOST):
+                isCT = mode != MODE_BATTLE && mode != MODE_PUBLIC_BATTLE && mode != MODE_PRIVATE_BATTLE;
                 newContext = netMgr.hostContext;
                 isHAW = newContext & (1 << PULSAR_HAW);
                 isKO = newContext & (1 << PULSAR_MODE_KO);
                 isOTT = newContext & (1 << PULSAR_MODE_OTT);
-                if(isBattleCT) { //race modes
-                    isKO = false;
-                    isOTT = false;
-                }
                 isMiiHeads = newContext & (1 << PULSAR_MIIHEADS);
                 if(isOTT) {
                     isUMTs &= newContext & (1 << PULSAR_UMTS);
                     isFeather &= newContext & (1 << PULSAR_FEATHER);
                 }
                 break;
-            }
             default: isCT = false;
         }
     }
@@ -175,6 +169,11 @@ void System::UpdateContext() {
         }
     }
     this->netMgr.hostContext = newContext;
+
+    if(mode == MODE_VS_RACE) {
+        const u8 raceMode = settings.GetSettingValue(Settings::SETTINGSTYPE_RACE2, SETTINGRACE2_SCROLL_GAMEMODES);
+        isItemRainActive = raceMode == RACE2SETTING_GAMEMODE_ITEMRAIN;
+    }
 
     u32 context = (isCT << PULSAR_CT) | (isHAW << PULSAR_HAW) | (isMiiHeads << PULSAR_MIIHEADS);
     if(isCT) { //contexts that should only exist when CTs are on

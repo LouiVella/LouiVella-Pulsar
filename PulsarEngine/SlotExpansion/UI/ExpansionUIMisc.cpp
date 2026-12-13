@@ -178,8 +178,7 @@ kmCall(0x80644344, WinningTrackBMG);
 
 //Rewrote InitSelf to start with correct TPLs
 static void ExtCupSelectCupInitSelf(CtrlMenuCupSelectCup* cups) {
-    CupsConfig* cupsConfig = CupsConfig::sInstance;
-    cupsConfig->lastSelectedCup = cupsConfig->GetCupInView(cupsConfig->lastSelectedCup); //battle cups or the others
+    const CupsConfig* cupsConfig = CupsConfig::sInstance;
     PulsarCupId selCup = cupsConfig->lastSelectedCup;
     cups->curCupID = selCup;
     PushButton** buttons = reinterpret_cast<PushButton**>(cups->childrenGroup.controlArray);
@@ -197,8 +196,7 @@ static void ExtCupSelectCupInitSelf(CtrlMenuCupSelectCup* cups) {
 kmWritePointer(0x808d324c, ExtCupSelectCupInitSelf); //807e5894
 
 static void ExtCourseSelectCupInitSelf(CtrlMenuCourseSelectCup* courseCups) {
-    CupsConfig* cupsConfig = CupsConfig::sInstance;
-    cupsConfig->lastSelectedCup = cupsConfig->GetCupInView(cupsConfig->lastSelectedCup);
+    const CupsConfig* cupsConfig = CupsConfig::sInstance;
     for (int i = 0; i < 8; ++i) {
         CtrlMenuCourseSelectCupSub& cur = courseCups->cupIcons[i];
         const PulsarCupId id = cupsConfig->GetNextCupId(cupsConfig->lastSelectedCup, i - cupsConfig->lastSelectedCupButtonIdx);
