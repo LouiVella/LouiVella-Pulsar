@@ -192,18 +192,16 @@ namespace Pulsar_Pack_Creator
                 List<Cup> cups = (GetWindow(App.Current.MainWindow) as MainWindow).cups;
                 this.idx = (uint)cups.Count;
 
-                //rawVariants holds the cup's variants in track order; battle slots are kept (battle cups)
-                int varOffset = 0;
                 for (int i = 0; i < 4; i++)
                 {
-                    this.tracks[i].main.slot = rawTracks[i].slot;
-                    this.tracks[i].main.musicSlot = rawTracks[i].musicSlot;
-                    int count = rawTracks[i].variantCount;
-                    for (int j = 0; j < count; j++)
+                    if (rawTracks[i].slot >= 0x20) this.tracks[i].main.slot = 0x08; //remove battle slots from old config.pul
+                    else
                     {
-                        if (varOffset + j < rawVariants.Length) this.tracks[i].variants.Add(new Track.Variant(rawVariants[varOffset + j]));
+                        this.tracks[i].main.slot = rawTracks[i].slot;
+                        for (int j = 0; j < rawTracks[i].variantCount; j++) this.tracks[i].variants.Add(new Track.Variant(rawVariants[j]));
+
                     }
-                    varOffset += count;
+                    this.tracks[i].main.musicSlot = rawTracks[i].musicSlot;
                 }
 
                 if (idx < maxCupIcons)
@@ -225,7 +223,8 @@ namespace Pulsar_Pack_Creator
                 for (int i = 0; i < 4; i++)
                 {
                     PulsarGame.Track rawTrack = raw.tracks[i];
-                    tracks[i].main.slot = rawTrack.slot; //battle slots are kept (battle cups)
+                    if (rawTrack.slot >= 0x20) tracks[i].main.slot = 0x08; //remove battle slots from old config.pul
+                    else tracks[i].main.slot = rawTrack.slot;
                     tracks[i].main.musicSlot = rawTrack.musicSlot;
                 }
 
@@ -248,7 +247,8 @@ namespace Pulsar_Pack_Creator
                 for (int i = 0; i < 4; i++)
                 {
                     PulsarGame.Track rawTrack = raw.tracks[i];
-                    tracks[i].main.slot = rawTrack.slot; //battle slots are kept (battle cups)
+                    if (rawTrack.slot >= 0x20) tracks[i].main.slot = 0x08; //remove battle slots from old config.pul
+                    else tracks[i].main.slot = rawTrack.slot;
                     tracks[i].main.musicSlot = rawTrack.musicSlot;
                 }
 
