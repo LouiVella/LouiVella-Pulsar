@@ -8,6 +8,7 @@
 #include <MarioKartWii/Kart/KartManager.hpp>
 #include <MarioKartWii/Race/RaceData.hpp>
 #include <MarioKartWii/Race/RaceInfo/RaceInfo.hpp>
+#include <MarioKartWii/RKNet/RKNetController.hpp>
 #include <PulsarSystem.hpp>
 
 namespace Pulsar {
