@@ -1,4 +1,5 @@
 #include <kamek.hpp>
+#include <Gamemodes/ItemRain/ItemRain.hpp>
 #include <MarioKartWii/3D/Model/ModelDirector.hpp>
 #include <MarioKartWii/Item/ItemManager.hpp>
 #include <MarioKartWii/Item/ItemSlot.hpp>
@@ -13,23 +14,6 @@
 
 namespace Pulsar {
 namespace ItemRain {
-
-    //this section below is in progress for the item rain gamemode.
-
-static bool IsItemRainEnabled() {
-    const System *system = System::sInstance;
-    const GameMode mode = Racedata::sInstance->racesScenario.settings.gamemode;
-    switch (RKNet::Controller::sInstance->roomType) {
-        case RKNet::ROOMTYPE_FROOM_HOST:
-        case RKNet::ROOMTYPE_FROOM_NONHOST:
-        case RKNet::ROOMTYPE_NONE:
-            return ItemRain::IsItemRainEnabled();
-        default:
-            return false;
-    }
-}
-
-    //this section above is in progress for the item rain gamemode.
 
 struct SpawnedItem {
     Item::Obj *obj;
