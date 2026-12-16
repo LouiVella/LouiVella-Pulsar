@@ -9,9 +9,5 @@
 #include <types.hpp>
 
 extern u32 FPSPatchHook;
-extern u32 ItemRainOnlineFixHook;
-
-// ItemRain Mode
-extern u16 U16_ITEMRAIN;
 
 #endif

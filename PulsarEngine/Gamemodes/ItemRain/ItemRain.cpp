@@ -16,7 +16,7 @@ namespace Pulsar {
 namespace ItemRain {
 
 struct SpawnedItem {
-    Item::Obj *obj;
+    Item::Obj* obj;
     u32 frame;
     u16 eventBitfield;
 };
@@ -48,9 +48,9 @@ static const ItemOdds itemOdds[] = {
 };
 
 static void SpawnItemRain() {
-    Item::Manager *manager = Item::Manager::sInstance;
-    const Raceinfo *race = Raceinfo::sInstance;
-    const System *system = System::sInstance;
+    Item::Manager* manager = Item::Manager::sInstance;
+    const Raceinfo* race = Raceinfo::sInstance;
+    const System* system = System::sInstance;
     if (race->stage < RACESTAGE_RACE || !race->timerMgr->hasRaceStarted) {
         memset(spawnedItems, 0, sizeof(spawnedItems));
         nextSpawnedItem = 0;
@@ -71,7 +71,7 @@ static void SpawnItemRain() {
     for (u32 type = 0; type < 15; ++type) {
         Item::ObjHolder &holder = manager->itemObjHolders[type];
         for (u32 i = 0; i < holder.spawnedCount;) {
-            Item::Obj *obj = holder.itemObj[i];
+            Item::Obj* obj = holder.itemObj[i];
             bool removed = false;
             for (u32 j = 0; j < sizeof(spawnedItems) / sizeof(spawnedItems[0]); ++j) {
                 SpawnedItem &spawned = spawnedItems[j];
@@ -94,7 +94,7 @@ static void SpawnItemRain() {
     const u8 playerId = scenario.settings.hudPlayerIds[0];
     if (playerId >= scenario.playerCount || scenario.players[playerId].playerType != PLAYER_REAL_LOCAL)
         return;
-    Kart::Player *kart = Kart::Manager::sInstance->GetKartPlayer(playerId);
+    Kart::Player* kart = Kart::Manager::sInstance->GetKartPlayer(playerId);
     const Mtx34 &matrix = kart->pointers.kartBody->kartPhysicsHolder->transforMtx;
     Vec3 facing(matrix.n02, 0.0f, matrix.n22);
     if (facing.x * facing.x + facing.z * facing.z < 0.000001f)
@@ -114,14 +114,14 @@ static void SpawnItemRain() {
             availableWeight += itemOdds[i].weight;
     }
     while (availableWeight == 0) {
-        Item::Obj *oldest = nullptr;
-        SpawnedItem *oldestSpawn = nullptr;
+        Item::Obj* oldest = nullptr;
+        SpawnedItem* oldestSpawn = nullptr;
         for (u32 type = 0; type < 15; ++type) {
             if (type == OBJ_LIGHTNING && beforeThirtySeconds)
                 continue;
             Item::ObjHolder &holder = manager->itemObjHolders[type];
             for (u32 i = 0; i < holder.spawnedCount; ++i) {
-                Item::Obj *obj = holder.itemObj[i];
+                Item::Obj* obj = holder.itemObj[i];
                 if ((obj->bitfield78 & 0xc0) != 0)
                     continue;
                 for (u32 j = 0; j < sizeof(spawnedItems) / sizeof(spawnedItems[0]); ++j) {
@@ -171,7 +171,7 @@ static void SpawnItemRain() {
     spawningRain = true;
     manager->CreateItemDirect(item, &pos, &direction, playerId);
     spawningRain = false;
-    Item::Obj *obj = holder.itemObj[previousCount];
+    Item::Obj* obj = holder.itemObj[previousCount];
     // Direct spawns are local: do not send an EVENT for an object other consoles do not have.
     obj->bitfield7c &= ~0x20;
     spawnedItems[nextSpawnedItem].obj = obj;
@@ -181,7 +181,7 @@ static void SpawnItemRain() {
 }
 static RaceFrameHook spawnItemRainHook(SpawnItemRain);
 
-static void ActivateBobombs(Item::Manager *manager, ItemObjId item, Matrix34f *matrix, Vec3 *direction, u32 playerId) {
+static void ActivateBobombs(Item::Manager* manager, ItemObjId item, Matrix34f* matrix, Vec3* direction, u32 playerId) {
     Item::ObjHolder &holder = manager->itemObjHolders[item];
     const u32 previousCount = holder.spawnedCount;
     // Choose the owner before bubble and FIB initialization, past CreateItemDirect's remote-player check.
@@ -189,7 +189,7 @@ static void ActivateBobombs(Item::Manager *manager, ItemObjId item, Matrix34f *m
         playerId = Raceinfo::sInstance->timerMgr->random.NextLimited(Racedata::sInstance->racesScenario.playerCount);
     manager->GenerateItemDirect(item, matrix, direction, playerId);
     if (spawningRain && item == OBJ_BOBOMB) {
-        Item::ObjBomb *bomb = static_cast<Item::ObjBomb *>(holder.itemObj[previousCount]);
+        Item::ObjBomb* bomb = static_cast<Item::ObjBomb* >(holder.itemObj[previousCount]);
         bomb->ObjExplosion::state = Item::ObjBomb::STATE_MOVING;
         bomb->ObjExplosion::nextState = Item::ObjBomb::STATE_MOVING;
         bomb->ObjExplosion::timer = 0;
@@ -200,8 +200,8 @@ static void ActivateBobombs(Item::Manager *manager, ItemObjId item, Matrix34f *m
 }
 kmCall(0x8079a110, ActivateBobombs);
 
-static ItemId ReplaceItemBoxResult(Item::ItemSlotData *slotData, u16 itemBoxType, u8 position, ItemId previousItem, bool isSpecialBox) {
-    register Item::PlayerRoulette *roulette;
+static ItemId ReplaceItemBoxResult(Item::ItemSlotData* slotData, u16 itemBoxType, u8 position, ItemId previousItem, bool isSpecialBox) {
+    register Item::PlayerRoulette* roulette;
     asm(mr roulette, r23;);
 
     if (IsItemRainEnabled()) {
