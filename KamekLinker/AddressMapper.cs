@@ -52,6 +52,8 @@ public class AddressMapper
                 return (uint)(input + mapping.delta);
         }
 
+        Console.WriteLine($"[Warning] No mapping found for address 0x{input:X8}");
+
         return input;
     }
 }
